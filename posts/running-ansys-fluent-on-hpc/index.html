@@ -1,0 +1,1268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running ANSYS Fluent on an HPC Cluster · Jack's CFD Notes</title>
+<meta name="description" content="From clicking “Calculate” on a
+workstation to submitting a 192-core job before lunch — a practical,
+no-GUI guide for SLURM and PBS clusters.">
+<meta name="author" content="Jack">
+<link rel="canonical" href="https://USERNAME.github.io/posts/running-ansys-fluent-on-hpc/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Running ANSYS Fluent on an HPC
+Cluster">
+<meta property="og:description" content="From clicking “Calculate” on a
+workstation to submitting a 192-core job before lunch — a practical,
+no-GUI guide for SLURM and PBS clusters.">
+<meta property="og:url" content="https://USERNAME.github.io/posts/running-ansys-fluent-on-hpc/">
+<meta property="og:image" content="https://USERNAME.github.io/posts/running-ansys-fluent-on-hpc/images/fig01-workflow.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232f6fdf'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'>CF</text></svg>">
+<link rel="stylesheet" href="../../assets/style.css">
+<style>
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+    color: #aaaaaa;
+  }
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+code span.at { color: #7d9029; } /* Attribute */
+code span.bn { color: #40a070; } /* BaseN */
+code span.bu { color: #008000; } /* BuiltIn */
+code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+code span.ch { color: #4070a0; } /* Char */
+code span.cn { color: #880000; } /* Constant */
+code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+code span.dt { color: #902000; } /* DataType */
+code span.dv { color: #40a070; } /* DecVal */
+code span.er { color: #ff0000; font-weight: bold; } /* Error */
+code span.ex { } /* Extension */
+code span.fl { color: #40a070; } /* Float */
+code span.fu { color: #06287e; } /* Function */
+code span.im { color: #008000; font-weight: bold; } /* Import */
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+code span.op { color: #666666; } /* Operator */
+code span.ot { color: #007020; } /* Other */
+code span.pp { color: #bc7a00; } /* Preprocessor */
+code span.sc { color: #4070a0; } /* SpecialChar */
+code span.ss { color: #bb6688; } /* SpecialString */
+code span.st { color: #4070a0; } /* String */
+code span.va { color: #19177c; } /* Variable */
+code span.vs { color: #4070a0; } /* VerbatimString */
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+</style>
+<script src="/usr/share/javascript/mathjax/MathJax.js"
+type="text/javascript"></script>
+</head>
+<body>
+<header class="site-header">
+  <a class="site-name" href="../../">Jack's CFD Notes</a>
+  <nav><a href="../../">All posts</a></nav>
+</header>
+<div class="post-layout">
+  <aside class="toc" aria-label="Contents">
+    <p class="toc-title">On this page</p>
+    <ul>
+    <li><a href="#how-a-cluster-thinks-and-why-there-is-no-gui"
+    id="toc-how-a-cluster-thinks-and-why-there-is-no-gui">How a cluster
+    thinks (and why there is no GUI)</a></li>
+    <li><a href="#your-toolkit-logging-in-editing-and-moving-files"
+    id="toc-your-toolkit-logging-in-editing-and-moving-files">Your
+    toolkit: logging in, editing and moving files</a></li>
+    <li><a href="#before-you-submit-anything"
+    id="toc-before-you-submit-anything">Before you submit
+    anything</a></li>
+    <li><a href="#batch-mode-talking-to-fluent-without-a-gui"
+    id="toc-batch-mode-talking-to-fluent-without-a-gui">Batch mode:
+    talking to Fluent without a GUI</a></li>
+    <li><a href="#the-job-script-slurm"
+    id="toc-the-job-script-slurm">The job script: SLURM</a></li>
+    <li><a href="#the-job-script-pbs-pro-torque"
+    id="toc-the-job-script-pbs-pro-torque">The job script: PBS Pro /
+    Torque</a></li>
+    <li><a href="#submitting-and-watching-your-job"
+    id="toc-submitting-and-watching-your-job">Submitting and watching
+    your job</a></li>
+    <li><a href="#restarting-and-chaining-long-runs"
+    id="toc-restarting-and-chaining-long-runs">Restarting and chaining
+    long runs</a></li>
+    <li><a href="#running-many-cases-job-arrays-and-parameter-sweeps"
+    id="toc-running-many-cases-job-arrays-and-parameter-sweeps">Running
+    many cases: job arrays and parameter sweeps</a></li>
+    <li><a href="#how-many-cores-does-your-case-deserve"
+    id="toc-how-many-cores-does-your-case-deserve">How many cores does
+    your case deserve?</a></li>
+    <li><a href="#when-you-really-need-the-gui-on-the-cluster"
+    id="toc-when-you-really-need-the-gui-on-the-cluster">When you really
+    need the GUI on the cluster</a></li>
+    <li><a href="#post-processing-without-a-screen"
+    id="toc-post-processing-without-a-screen">Post-processing without a
+    screen</a></li>
+    <li><a href="#when-things-go-wrong"
+    id="toc-when-things-go-wrong">When things go wrong</a></li>
+    <li><a href="#tricks-that-save-hours"
+    id="toc-tricks-that-save-hours">Tricks that save hours</a></li>
+    <li><a href="#wrapping-up" id="toc-wrapping-up">Wrapping up</a></li>
+    <li><a href="#glossary" id="toc-glossary">Glossary</a></li>
+    <li><a href="#further-reading" id="toc-further-reading">Further
+    reading</a></li>
+    </ul>
+  </aside>
+  <article class="post">
+    <header class="post-header">
+      <h1>Running ANSYS Fluent on an HPC Cluster</h1>
+      <p class="subtitle">From clicking “Calculate” on a workstation to
+submitting a 192-core job before lunch — a practical, no-GUI guide for
+SLURM and PBS clusters.</p>
+      <p class="meta">Jack · 29 November 2026 · 25 min read</p>
+    </header>
+<p>Sooner or later every CFD user hits the wall. The mesh grows past a
+few million cells, a transient run needs weeks on a workstation, and
+someone says: “Just run it on the cluster.” Then you log in and find a
+black terminal, no Fluent window, and a scheduler that wants a script
+you have never written.</p>
+<p>This guide closes that gap. The first half gets a first-time user
+from a case file to a running job. The second half is for people who
+already submit jobs and want them faster and more robust: scaling tests,
+core counts, checkpoints and the errors that waste a week.</p>
+<p>By the end you will have three reusable pieces:</p>
+<ol type="1">
+<li>A <strong>journal file</strong> that runs Fluent with no GUI.</li>
+<li>A <strong>job script</strong> for SLURM or PBS that launches Fluent
+in parallel.</li>
+<li>A <strong>scaling test</strong> that tells you how many cores your
+case actually deserves.</li>
+</ol>
+<figure>
+<img src="images/fig01-workflow.png" alt="The whole workflow in six steps" loading="lazy">
+<figcaption>
+Figure 1. The end-to-end workflow: set up on the workstation, solve on
+the cluster, analyse back home.
+</figcaption>
+</figure>
+<h2 id="how-a-cluster-thinks-and-why-there-is-no-gui">How a cluster
+thinks (and why there is no GUI)</h2>
+<p>A cluster is not one big computer. It is a small front door attached
+to a large back room, and you never walk into the back room
+yourself.</p>
+<ul>
+<li><strong>Login node</strong> — where you land after <code>ssh</code>.
+You edit files, compile, and submit jobs here. You never run a solver
+here; admins kill heavy processes on login nodes, and fellow users will
+not thank you.</li>
+<li><strong>Scheduler</strong> (SLURM or PBS) — the gatekeeper. You hand
+it a job script saying “I need 2 nodes, 48 cores each, for 24 hours.” It
+queues the request and starts your job when the hardware is free.</li>
+<li><strong>Compute nodes</strong> — where Fluent actually runs, spread
+across many machines that talk over a fast interconnect such as
+InfiniBand.</li>
+<li><strong>Shared file system</strong> — your home and scratch
+directories, visible from every node, so the case file you upload is the
+one every Fluent process reads.</li>
+</ul>
+<figure>
+<img src="images/fig02-cluster-layout.png" alt="How a cluster is organised" loading="lazy">
+<figcaption>
+Figure 2. Login node, scheduler, compute nodes and shared storage.
+</figcaption>
+</figure>
+<p>You touch only the login node; the scheduler starts Fluent on compute
+nodes, which all read the same files from shared storage.</p>
+<p>The key mindset shift: the job starts when the scheduler decides,
+possibly at 3 a.m., with nobody watching. So everything you would
+normally click in the GUI must be written down in advance. That
+written-down script is the <strong>journal file</strong>, and it is the
+heart of this whole workflow.</p>
+<h2 id="your-toolkit-logging-in-editing-and-moving-files">Your toolkit:
+logging in, editing and moving files</h2>
+<p>You need three kinds of tool on your own computer: a
+<strong>terminal</strong> to log in and run commands, an
+<strong>editor</strong> for journals and scripts, and a <strong>file
+manager</strong> to move cases and results. All three talk to the
+cluster over SSH, so one login works for all of them.</p>
+<figure>
+<img src="images/fig03-toolkit.png" alt="Three tools, one connection" loading="lazy">
+<figcaption>
+Figure 3. Terminal, editor and file manager all reach the cluster
+through the same SSH login.
+</figcaption>
+</figure>
+<h3 id="recommended-combinations">Recommended combinations</h3>
+<div class="table-wrap"><table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Your computer</th>
+<th>Log in (terminal)</th>
+<th>Edit files</th>
+<th>Move files and folders</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Windows, all-in-one</td>
+<td>MobaXterm</td>
+<td>MobaXterm’s built-in editor, or VS Code Remote-SSH</td>
+<td>MobaXterm’s SFTP side panel (drag and drop)</td>
+</tr>
+<tr class="even">
+<td>Windows, modern setup</td>
+<td>Windows Terminal with the built-in OpenSSH client</td>
+<td>VS Code with the Remote-SSH extension</td>
+<td>WinSCP for browsing; <code>rsync</code> from WSL for big
+transfers</td>
+</tr>
+<tr class="odd">
+<td>Windows, classic</td>
+<td>PuTTY</td>
+<td>WinSCP’s editor, or Notepad++ via WinSCP</td>
+<td>WinSCP or FileZilla (SFTP)</td>
+</tr>
+<tr class="even">
+<td>macOS</td>
+<td>Terminal or iTerm2</td>
+<td>VS Code Remote-SSH</td>
+<td><code>rsync</code>/<code>scp</code> in Terminal; Cyberduck or
+FileZilla for a GUI</td>
+</tr>
+<tr class="odd">
+<td>Linux</td>
+<td>Any terminal</td>
+<td>VS Code Remote-SSH, or <code>vim</code>/<code>nano</code> on the
+cluster</td>
+<td><code>rsync</code>, or mount the cluster with
+<code>sshfs</code></td>
+</tr>
+</tbody>
+</table></div>
+<!--table:table-software-combinations.png-->
+<p>If you only adopt one thing from this table, make it <strong>VS Code
+with Remote-SSH</strong>: you get a file tree, an editor with syntax
+highlighting and a terminal, all on the cluster, in one window.</p>
+<h3 id="logging-in">Logging in</h3>
+<ul>
+<li>Every modern operating system ships an SSH client:
+<code>ssh username@cluster.address</code> in a terminal is all you need.
+Windows 10 and 11 include OpenSSH, so PuTTY is optional now.</li>
+<li><strong>MobaXterm</strong> (Windows) bundles a terminal, an SFTP
+browser and an X server, which makes it the easiest start if you also
+want X11 forwarding for the occasional GUI.</li>
+<li>Off campus, many clusters require a VPN or a jump host first. SSH
+handles jump hosts in one step with
+<code>ssh -J user@gateway user@cluster</code>.</li>
+</ul>
+<h3 id="editing-files">Editing files</h3>
+<ul>
+<li><strong>VS Code Remote-SSH</strong> opens folders on the cluster as
+if they were local. It runs a small server process on the login node; a
+few clusters restrict this, so check your site’s policy.</li>
+<li><strong>On the cluster itself</strong>, <code>nano</code> is the
+gentlest editor for quick fixes (Ctrl+O saves, Ctrl+X exits). Learning a
+handful of <code>vim</code> commands pays off, because it is installed
+everywhere.</li>
+<li><strong>Editing on Windows and uploading</strong> works, but watch
+the line endings (see the tricks section): a script saved with Windows
+line endings fails in confusing ways.</li>
+</ul>
+<h3 id="managing-files-and-folders">Managing files and folders</h3>
+<ul>
+<li><strong>GUI browsers</strong> (WinSCP, FileZilla, Cyberduck,
+MobaXterm’s panel) are best for browsing, renaming and grabbing a few
+result files.</li>
+<li><strong><code>rsync</code></strong> is best for anything large or
+repeated: it resumes interrupted transfers and only copies what
+changed.</li>
+</ul>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># upload a case folder</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">rsync</span> <span class="at">-avP</span> tank_case/ user@cluster:/scratch/user/tank_case/</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># bring back only results, skipping autosaves</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">rsync</span> <span class="at">-avP</span> <span class="at">--exclude</span> <span class="st">&#39;autosave/&#39;</span> user@cluster:/scratch/user/tank_case/results/ ./results/</span></code></pre></div>
+<ul>
+<li><strong>Many small files</strong> (report outputs, image sequences)
+transfer far faster as one archive:
+<code>tar czf results.tar.gz results/</code> on the cluster, then copy
+the single file.</li>
+<li><strong>A tidy folder layout</strong> saves you later. One folder
+per case, with the same subfolders every time:</li>
+</ul>
+<pre><code>/scratch/user/tank_case/
+├── case.cas.h5
+├── run.jou  restart.jou
+├── job.sh   restart_job.sh
+├── autosave/   # intermediate data, safe to prune
+├── results/    # final case, data, report files, images
+└── logs/       # scheduler and Fluent logs</code></pre>
+<h2 id="before-you-submit-anything">Before you submit anything</h2>
+<p>Five minutes of preparation here saves hours of failed jobs
+later.</p>
+<p><strong>1. Set up the case on your workstation.</strong> Mesh,
+models, boundary conditions, solver settings and report definitions are
+easiest in the GUI. Run a handful of iterations locally to confirm
+nothing diverges immediately, then save as <code>case.cas.h5</code>. The
+HDF5 (<code>.h5</code>) format, the default in recent Fluent releases,
+reads and writes much faster in parallel than the legacy
+<code>.cas</code>/<code>.dat</code> format.</p>
+<p><strong>2. Move files to the cluster.</strong> Use <code>rsync</code>
+rather than <code>scp</code>; it resumes broken transfers and skips
+unchanged files:</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rsync</span> <span class="at">-avP</span> case.cas.h5 run.jou user@cluster:/scratch/user/tank_case/</span></code></pre></div>
+<p>Run from <strong>scratch</strong>, not home. Scratch is built for
+heavy parallel I/O; home is usually small, backed up and slow.</p>
+<p><strong>3. Find the Fluent module.</strong> Most clusters use
+environment modules:</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">module</span> avail ansys         <span class="co"># list installed versions</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">module</span> load ansys/2024R2   <span class="co"># the name differs per cluster</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="fu">which</span> fluent               <span class="co"># confirm it is on your PATH</span></span></code></pre></div>
+<p><strong>4. Check the licence.</strong> Fluent checks out a licence
+from a server at start-up, and parallel runs also draw HPC licences per
+core. Ask your admin which licence server the compute nodes use and how
+many cores your licence allows. The server is usually set through an
+environment variable such as
+<code>ANSYSLMD_LICENSE_FILE=port@licserver</code>. A job that queues for
+a day and then dies on a licence error is the most avoidable failure
+there is.</p>
+<p><strong>5. Know your cluster.</strong> Note the cores per node, the
+partition or queue names, the maximum wall time and whether a short
+debug queue exists. These numbers go straight into your job script.</p>
+<h2 id="batch-mode-talking-to-fluent-without-a-gui">Batch mode: talking
+to Fluent without a GUI</h2>
+<p>Every button in the Fluent GUI has a text equivalent in the
+<strong>Text User Interface (TUI)</strong>. A journal file is simply a
+list of TUI commands, executed top to bottom. Lines starting with
+<code>;</code> are comments.</p>
+<p>Here is a steady-state journal you can adapt:</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode scheme"><code class="sourceCode scheme"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co">; run.jou — steady-state run</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co">; read the case prepared on the workstation</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>/file/read-case case.cas.h5</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="co">; never stop to ask &quot;overwrite existing file?&quot;</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>/file/confirm-overwrite? no</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="co">; save progress regularly so a crash or wall-time kill costs little</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>/file/auto-save/data-frequency <span class="dv">500</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>/file/auto-save/case-frequency if-case-is-modified</span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>/file/auto-save/root-name autosave/tank</span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="co">; initialise and solve</span></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>/solve/initialize/hyb-initialization</span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>/solve/iterate <span class="dv">5000</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a><span class="co">; write final results and quit cleanly</span></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>/file/write-case-data results/tank_final.cas.h5</span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>/exit yes</span></code></pre></div>
+<figure>
+<img src="images/fig04-journal-anatomy.png" alt="Anatomy of a journal file" loading="lazy">
+<figcaption>
+Figure 4. The five blocks of a journal file and what each replaces in
+the GUI.
+</figcaption>
+</figure>
+<p>For a transient case, replace the solve block with a time-step size
+and a dual-time iteration (number of time steps, then maximum iterations
+per step):</p>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode scheme"><code class="sourceCode scheme"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>/solve/set/time-step <span class="fl">1e-4</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>/solve/dual-time-iterate <span class="dv">20000</span> <span class="dv">20</span></span></code></pre></div>
+<p>Three habits make journals reliable:</p>
+<ul>
+<li><strong>Discover commands interactively.</strong> Start Fluent in
+text mode (<code>fluent 3ddp -g</code>) on a small test, type a menu
+name such as <code>/solve/</code> and press Enter to list its options.
+Exact command names occasionally shift between releases, so test on the
+version installed on your cluster.</li>
+<li><strong>Answer every question in the journal.</strong> Batch Fluent
+cannot pause for a yes/no prompt. If a command asks for confirmation,
+the answer must be on the next line or the run stalls.</li>
+<li><strong>Create the output folders first</strong>
+(<code>mkdir -p autosave results</code>). Fluent will not create them
+for you.</li>
+</ul>
+<h2 id="the-job-script-slurm">The job script: SLURM</h2>
+<p>The job script does two jobs: it asks the scheduler for resources
+(the <code>#SBATCH</code> lines), then launches Fluent on whatever nodes
+it was given.</p>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co">#!/bin/bash</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --job-name=tank_steady</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --nodes=2                 # number of compute nodes</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --ntasks-per-node=48      # MPI processes per node = cores per node</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --time=24:00:00           # wall time (hh:mm:ss)</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --partition=standard      # queue name on your cluster</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --output=slurm_%j.out     # %j = job ID</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --error=slurm_%j.err</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="ex">module</span> purge</span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="ex">module</span> load ansys/2024R2</span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> <span class="st">&quot;</span><span class="va">$SLURM_SUBMIT_DIR</span><span class="st">&quot;</span></span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> <span class="at">-p</span> autosave results</span>
+<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a><span class="co"># one line per MPI task, so Fluent knows exactly where to place processes</span></span>
+<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a><span class="ex">srun</span> hostname <span class="at">-s</span> <span class="kw">|</span> <span class="fu">sort</span> <span class="op">&gt;</span> hosts_<span class="va">${SLURM_JOB_ID}</span>.txt</span>
+<span id="cb7-18"><a href="#cb7-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a><span class="ex">fluent</span> 3ddp <span class="at">-g</span> <span class="dt">\</span></span>
+<span id="cb7-20"><a href="#cb7-20" aria-hidden="true" tabindex="-1"></a>  <span class="at">-t</span><span class="va">${SLURM_NTASKS}</span> <span class="dt">\</span></span>
+<span id="cb7-21"><a href="#cb7-21" aria-hidden="true" tabindex="-1"></a>  <span class="at">-cnf</span><span class="op">=</span>hosts_<span class="va">${SLURM_JOB_ID}</span>.txt <span class="dt">\</span></span>
+<span id="cb7-22"><a href="#cb7-22" aria-hidden="true" tabindex="-1"></a>  <span class="at">-mpi</span><span class="op">=</span>intel <span class="at">-ssh</span> <span class="dt">\</span></span>
+<span id="cb7-23"><a href="#cb7-23" aria-hidden="true" tabindex="-1"></a>  <span class="at">-i</span> run.jou <span class="op">&gt;</span> fluent_<span class="va">${SLURM_JOB_ID}</span>.log <span class="dv">2</span><span class="op">&gt;&amp;</span><span class="dv">1</span></span></code></pre></div>
+<figure>
+<img src="images/fig05-jobscript-anatomy.png" alt="Anatomy of a SLURM job script" loading="lazy">
+<figcaption>
+Figure 5. Every job script has the same three parts.
+</figcaption>
+</figure>
+<p>What each Fluent flag does:</p>
+<div class="table-wrap"><table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Flag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>3ddp</code></td>
+<td>3D, double precision. Use <code>3d</code> for single precision,
+<code>2ddp</code> for 2D. Double precision is the safe default for
+cryogenic and other large-gradient problems.</td>
+</tr>
+<tr class="even">
+<td><code>-g</code></td>
+<td>No GUI and no graphics window.</td>
+</tr>
+<tr class="odd">
+<td><code>-t48</code></td>
+<td>Number of parallel solver processes. Taking it from
+<code>$SLURM_NTASKS</code> keeps it in sync with what you
+requested.</td>
+</tr>
+<tr class="even">
+<td><code>-cnf=file</code></td>
+<td>Host file listing the nodes to run on.</td>
+</tr>
+<tr class="odd">
+<td><code>-mpi=intel</code></td>
+<td>MPI library. Intel MPI and Open MPI ship with Fluent; your admin
+will know which works best on the interconnect.</td>
+</tr>
+<tr class="even">
+<td><code>-ssh</code></td>
+<td>Use ssh instead of rsh to start processes on other nodes.</td>
+</tr>
+<tr class="odd">
+<td><code>-i run.jou</code></td>
+<td>Journal file to execute.</td>
+</tr>
+</tbody>
+</table></div>
+<!--table:table-fluent-flags.png-->
+<p>Run <code>fluent -help</code> on your cluster for the full list; some
+sites also need an interconnect flag or a site-specific wrapper
+script.</p>
+<h2 id="the-job-script-pbs-pro-torque">The job script: PBS Pro /
+Torque</h2>
+<p>The same job on a PBS cluster. The logic is identical; only the
+directives and variable names change. PBS hands you a ready-made host
+file in <code>$PBS_NODEFILE</code>, with one line per requested MPI
+process.</p>
+<div class="sourceCode" id="cb8"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co">#!/bin/bash</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="co">#PBS -N tank_steady</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="co">#PBS -l select=2:ncpus=48:mpiprocs=48   # 2 nodes x 48 cores (PBS Pro syntax)</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="co">#PBS -l walltime=24:00:00</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="co">#PBS -q workq                           # queue name on your cluster</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="co">#PBS -j oe                              # merge stdout and stderr</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> <span class="st">&quot;</span><span class="va">$PBS_O_WORKDIR</span><span class="st">&quot;</span></span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a><span class="ex">module</span> purge</span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a><span class="ex">module</span> load ansys/2024R2</span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> <span class="at">-p</span> autosave results</span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a><span class="va">NPROCS</span><span class="op">=</span><span class="va">$(</span><span class="fu">wc</span> <span class="at">-l</span> <span class="op">&lt;</span> <span class="st">&quot;</span><span class="va">$PBS_NODEFILE</span><span class="st">&quot;</span><span class="va">)</span></span>
+<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-15"><a href="#cb8-15" aria-hidden="true" tabindex="-1"></a><span class="ex">fluent</span> 3ddp <span class="at">-g</span> <span class="dt">\</span></span>
+<span id="cb8-16"><a href="#cb8-16" aria-hidden="true" tabindex="-1"></a>  <span class="at">-t</span><span class="va">${NPROCS}</span> <span class="dt">\</span></span>
+<span id="cb8-17"><a href="#cb8-17" aria-hidden="true" tabindex="-1"></a>  <span class="at">-cnf</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$PBS_NODEFILE</span><span class="st">&quot;</span> <span class="dt">\</span></span>
+<span id="cb8-18"><a href="#cb8-18" aria-hidden="true" tabindex="-1"></a>  <span class="at">-mpi</span><span class="op">=</span>intel <span class="at">-ssh</span> <span class="dt">\</span></span>
+<span id="cb8-19"><a href="#cb8-19" aria-hidden="true" tabindex="-1"></a>  <span class="at">-i</span> run.jou <span class="op">&gt;</span> fluent_run.log <span class="dv">2</span><span class="op">&gt;&amp;</span><span class="dv">1</span></span></code></pre></div>
+<p>On older Torque clusters the resource line is usually
+<code>#PBS -l nodes=2:ppn=48</code> instead of <code>select</code>.</p>
+<p>If you move between clusters, this table is the whole
+translation:</p>
+<div class="table-wrap"><table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Task</th>
+<th>SLURM</th>
+<th>PBS</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Submit a job</td>
+<td><code>sbatch job.sh</code></td>
+<td><code>qsub job.sh</code></td>
+</tr>
+<tr class="even">
+<td>Your jobs in the queue</td>
+<td><code>squeue -u $USER</code></td>
+<td><code>qstat -u $USER</code></td>
+</tr>
+<tr class="odd">
+<td>Job details</td>
+<td><code>scontrol show job &lt;id&gt;</code></td>
+<td><code>qstat -f &lt;id&gt;</code></td>
+</tr>
+<tr class="even">
+<td>Cancel a job</td>
+<td><code>scancel &lt;id&gt;</code></td>
+<td><code>qdel &lt;id&gt;</code></td>
+</tr>
+<tr class="odd">
+<td>Interactive session</td>
+<td><code>salloc</code> or <code>srun --pty bash</code></td>
+<td><code>qsub -I</code></td>
+</tr>
+<tr class="even">
+<td>Nodes and cores</td>
+<td><code>--nodes</code>, <code>--ntasks-per-node</code></td>
+<td><code>-l select=N:ncpus=C:mpiprocs=C</code></td>
+</tr>
+<tr class="odd">
+<td>Wall time</td>
+<td><code>--time=24:00:00</code></td>
+<td><code>-l walltime=24:00:00</code></td>
+</tr>
+<tr class="even">
+<td>Queue</td>
+<td><code>--partition=name</code></td>
+<td><code>-q name</code></td>
+</tr>
+<tr class="odd">
+<td>Submit directory</td>
+<td><code>$SLURM_SUBMIT_DIR</code></td>
+<td><code>$PBS_O_WORKDIR</code></td>
+</tr>
+<tr class="even">
+<td>Job ID</td>
+<td><code>$SLURM_JOB_ID</code></td>
+<td><code>$PBS_JOBID</code></td>
+</tr>
+<tr class="odd">
+<td>Host list</td>
+<td>build from <code>srun hostname</code></td>
+<td><code>$PBS_NODEFILE</code></td>
+</tr>
+</tbody>
+</table></div>
+<!--table:table-slurm-vs-pbs.png-->
+<h2 id="submitting-and-watching-your-job">Submitting and watching your
+job</h2>
+<p>Submit with <code>sbatch job.sh</code> (or <code>qsub job.sh</code>)
+and note the job ID it prints. From then on, three commands cover most
+of your monitoring:</p>
+<div class="sourceCode" id="cb9"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">squeue</span> <span class="at">-u</span> <span class="va">$USER</span>                  <span class="co"># PD = pending, R = running</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">tail</span> <span class="at">-f</span> fluent_123456.log        <span class="co"># live solver output, Ctrl+C to stop watching</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="fu">grep</span> <span class="at">-i</span> error fluent_123456.log  <span class="co"># quick health check</span></span></code></pre></div>
+<figure>
+<img src="images/fig06-job-lifecycle.png" alt="The life of a job" loading="lazy">
+<figcaption>
+Figure 6. Job states as squeue and qstat report them, and what to check
+at each end state.
+</figcaption>
+</figure>
+<p>The Fluent log is the same text you would see in the GUI console:
+residuals, report values, warnings. Report definitions written to
+<code>.out</code> files during the run are worth setting up on the
+workstation, because you can copy and plot them locally while the job is
+still going.</p>
+<p>Two tips for the first job:</p>
+<ol type="1">
+<li><strong>Do a smoke test.</strong> Set the journal to 10 iterations,
+request one node for 15 minutes on the debug queue if one exists, and
+confirm the whole chain works: module, licence, case read, solve, write.
+Only then submit the 24-hour job.</li>
+<li><strong>Keep your terminal alive.</strong> Long monitoring sessions
+on the login node survive dropped Wi-Fi if you run them inside
+<code>tmux</code> or <code>screen</code>. The job itself does not need
+your terminal; it keeps running after you log out.</li>
+</ol>
+<h2 id="restarting-and-chaining-long-runs">Restarting and chaining long
+runs</h2>
+<p>A run that needs 72 hours on a cluster with a 24-hour wall-time limit
+is normal, not a problem. You split it into a chain of jobs, each
+starting from the data file the previous one wrote.</p>
+<p><strong>A restart journal</strong> reads the original case plus the
+most recent data file, then carries on. Rather than editing the file
+name by hand every time, let the job script find the newest autosave and
+write the journal for you:</p>
+<div class="sourceCode" id="cb10"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="co"># inside the job script, before the fluent command</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="va">LATEST</span><span class="op">=</span><span class="va">$(</span><span class="fu">ls</span> <span class="at">-t</span> autosave/<span class="pp">*</span>.dat.h5 <span class="kw">|</span> <span class="fu">head</span> <span class="at">-1</span><span class="va">)</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> <span class="op">&gt;</span> restart.jou <span class="op">&lt;&lt;EOF</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="st">/file/read-case case.cas.h5</span></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="st">/file/read-data </span><span class="va">${LATEST}</span></span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="st">/file/confirm-overwrite? no</span></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a><span class="st">/file/auto-save/data-frequency 500</span></span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a><span class="st">/file/auto-save/root-name autosave/tank</span></span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a><span class="st">/solve/iterate 5000</span></span>
+<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a><span class="st">/file/write-case-data results/tank_restart.cas.h5</span></span>
+<span id="cb10-12"><a href="#cb10-12" aria-hidden="true" tabindex="-1"></a><span class="st">/exit yes</span></span>
+<span id="cb10-13"><a href="#cb10-13" aria-hidden="true" tabindex="-1"></a><span class="op">EOF</span></span></code></pre></div>
+<p>Note there is no initialisation command: initialising would throw
+away the solution you just read. For a transient case, Fluent continues
+from the flow time stored in the data file, so
+<code>/solve/dual-time-iterate</code> simply adds more time steps.</p>
+<p>If the case itself changed during the run (for example, an adapted
+mesh), make sure the autosave writes case files too and read the
+matching pair.</p>
+<p><strong>Chain the jobs</strong> so the scheduler starts each one only
+after the previous one ends, without you being awake:</p>
+<div class="sourceCode" id="cb11"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="co"># SLURM</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="va">jid1</span><span class="op">=</span><span class="va">$(</span><span class="ex">sbatch</span> <span class="at">--parsable</span> job.sh<span class="va">)</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="va">jid2</span><span class="op">=</span><span class="va">$(</span><span class="ex">sbatch</span> <span class="at">--parsable</span> <span class="at">--dependency</span><span class="op">=</span>afterany:<span class="va">${jid1}</span> restart_job.sh<span class="va">)</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="ex">sbatch</span> <span class="at">--dependency</span><span class="op">=</span>afterany:<span class="va">${jid2}</span> restart_job.sh</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="co"># PBS</span></span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a><span class="va">jid1</span><span class="op">=</span><span class="va">$(</span><span class="ex">qsub</span> job.sh<span class="va">)</span></span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a><span class="ex">qsub</span> <span class="at">-W</span> depend=afterany:<span class="va">${jid1}</span> restart_job.sh</span></code></pre></div>
+<figure>
+<img src="images/fig07-chained-jobs.png" alt="Chained jobs past the wall-time limit" loading="lazy">
+<figcaption>
+Figure 7. A chain of three jobs, each restarting from the previous one’s
+autosave.
+</figcaption>
+</figure>
+<p>Use <code>afterany</code> rather than <code>afterok</code> when jobs
+are expected to hit the wall-time limit: a job killed at its limit does
+not count as “OK”, so an <code>afterok</code> chain would stop after the
+first link. The trade-off is that a genuinely crashed job also triggers
+the next one, so check the log between links on important runs.</p>
+<h2 id="running-many-cases-job-arrays-and-parameter-sweeps">Running many
+cases: job arrays and parameter sweeps</h2>
+<p>A mesh-independence study, a sweep of inlet velocities or a set of
+fill levels is the same workflow repeated. Instead of five job scripts,
+submit one <strong>job array</strong>: the scheduler runs the same
+script several times and gives each copy its own index.</p>
+<p>The most robust pattern is one case file per design point, prepared
+on the workstation: <code>case_1.cas.h5</code>,
+<code>case_2.cas.h5</code> and so on. A journal template with a
+placeholder is filled in per index:</p>
+<div class="sourceCode" id="cb12"><pre
+class="sourceCode scheme"><code class="sourceCode scheme"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co">; sweep_template.jou</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>/file/read-case case_IDX.cas.h5</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>/file/confirm-overwrite? no</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>/solve/initialize/hyb-initialization</span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>/solve/iterate <span class="dv">3000</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>/file/write-case-data results/case_IDX_final.cas.h5</span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>/exit yes</span></code></pre></div>
+<div class="sourceCode" id="cb13"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co">#!/bin/bash</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --job-name=sweep</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --array=1-5               # five design points</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --nodes=1</span></span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --ntasks-per-node=48</span></span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --time=12:00:00</span></span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --output=sweep_%A_%a.out  # %A = array ID, %a = index</span></span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a><span class="ex">module</span> load ansys/2024R2</span>
+<span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> <span class="st">&quot;</span><span class="va">$SLURM_SUBMIT_DIR</span><span class="st">&quot;</span></span>
+<span id="cb13-11"><a href="#cb13-11" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> <span class="at">-p</span> results</span>
+<span id="cb13-12"><a href="#cb13-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-13"><a href="#cb13-13" aria-hidden="true" tabindex="-1"></a><span class="va">IDX</span><span class="op">=</span><span class="va">${SLURM_ARRAY_TASK_ID}</span></span>
+<span id="cb13-14"><a href="#cb13-14" aria-hidden="true" tabindex="-1"></a><span class="fu">sed</span> <span class="st">&quot;s/IDX/</span><span class="va">${IDX}</span><span class="st">/g&quot;</span> sweep_template.jou <span class="op">&gt;</span> sweep_<span class="va">${IDX}</span>.jou</span>
+<span id="cb13-15"><a href="#cb13-15" aria-hidden="true" tabindex="-1"></a><span class="ex">srun</span> hostname <span class="at">-s</span> <span class="kw">|</span> <span class="fu">sort</span> <span class="op">&gt;</span> hosts_<span class="va">${SLURM_JOB_ID}</span>.txt</span>
+<span id="cb13-16"><a href="#cb13-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-17"><a href="#cb13-17" aria-hidden="true" tabindex="-1"></a><span class="ex">fluent</span> 3ddp <span class="at">-g</span> <span class="at">-t</span><span class="va">${SLURM_NTASKS}</span> <span class="at">-cnf</span><span class="op">=</span>hosts_<span class="va">${SLURM_JOB_ID}</span>.txt <span class="dt">\</span></span>
+<span id="cb13-18"><a href="#cb13-18" aria-hidden="true" tabindex="-1"></a>  <span class="at">-mpi</span><span class="op">=</span>intel <span class="at">-ssh</span> <span class="at">-i</span> sweep_<span class="va">${IDX}</span>.jou <span class="op">&gt;</span> fluent_case_<span class="va">${IDX}</span>.log <span class="dv">2</span><span class="op">&gt;&amp;</span><span class="dv">1</span></span></code></pre></div>
+<p>On PBS Pro, the equivalents are <code>#PBS -J 1-5</code> and
+<code>$PBS_ARRAY_INDEX</code> (older Torque uses <code>-t 1-5</code> and
+<code>$PBS_ARRAYID</code>).</p>
+<p>Two cautions. Every array member checks out its own licences at the
+same time, so five 48-core cases need five times the HPC licences of
+one. And if you prefer a single case with Fluent input parameters, the
+TUI commands to edit them prompt interactively and differ between
+releases; record the exact prompt sequence on your version before
+scripting it.</p>
+<h2 id="how-many-cores-does-your-case-deserve">How many cores does your
+case deserve?</h2>
+<p>More cores is not always faster. Each Fluent process owns a chunk of
+the mesh, and at every iteration neighbouring chunks exchange data
+across partition boundaries. Split the mesh too finely and processes
+spend more time talking than computing.</p>
+<figure>
+<img src="images/fig08-domain-decomposition.png" alt="How Fluent splits the work" loading="lazy">
+<figcaption>
+Figure 8. Domain decomposition: each process owns a partition and
+exchanges boundary values every iteration.
+</figcaption>
+</figure>
+<p><strong>Start with cells per core.</strong> A widely used rule of
+thumb is roughly 50,000–100,000 cells per core for good parallel
+efficiency, with returns dropping off sharply somewhere below about
+20,000. A 10-million-cell mesh therefore starts sensibly at 100–200
+cores. Treat this as a starting point, not a law; physics models,
+interconnect and hardware all shift it.</p>
+<p><strong>Then measure, with a scaling test.</strong> It costs a few
+node-hours and tells you the truth for your case on your cluster:</p>
+<ol type="1">
+<li><p>Take your real case, already initialised and run for a few
+hundred iterations so the flow is developed.</p></li>
+<li><p>Run a fixed 100 iterations at 1, 2, 4 and 8 nodes. Wrap the
+iterations with Fluent’s timers so the log reports time per
+iteration:</p>
+<div class="sourceCode" id="cb14"><pre
+class="sourceCode scheme"><code class="sourceCode scheme"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>/parallel/timer/reset</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>/solve/iterate <span class="dv">100</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>/parallel/timer/usage</span></code></pre></div></li>
+<li><p>Compute speed-up and efficiency against the smallest run, with
+T<sub>1</sub> its wall time per iteration on N<sub>1</sub> cores:</p>
+<p><span class="math display">\[S(N) = \frac{T_1}{T_N}, \qquad E(N) =
+\frac{S(N)\,N_1}{N}\]</span></p>
+<p><!--formula:formula-speedup-efficiency.png--></p></li>
+<li><p>Pick the largest core count where efficiency stays above about
+70%. Beyond that you are burning allocation for little gain, and larger
+jobs often wait longer in the queue anyway.</p></li>
+</ol>
+<figure>
+<img src="images/fig09-scaling-behaviour.png" alt="Why more cores is not always faster" loading="lazy">
+<figcaption>
+Figure 9. The typical shape of a strong-scaling curve (illustrative).
+Your own test tells you where the zones fall.
+</figcaption>
+</figure>
+<p>A blank table to fill in for your own case:</p>
+<div class="table-wrap"><table style="width:100%;">
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Nodes</th>
+<th>Cores</th>
+<th>Cells per core</th>
+<th>Wall time per iteration (s)</th>
+<th>Speed-up</th>
+<th>Efficiency</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td></td>
+<td></td>
+<td></td>
+<td>1.00</td>
+<td>100%</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>4</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<!--table:table-scaling-template.png-->
+<p><strong>Other levers worth knowing:</strong></p>
+<ul>
+<li><strong>Fill whole nodes.</strong> Request all cores on each node
+rather than scattering processes, so most communication stays inside a
+node.</li>
+<li><strong>Use the fast interconnect.</strong> If the run is
+unexpectedly slow across nodes, MPI may have fallen back to Ethernet.
+Ask your admin which MPI and flags use InfiniBand on your system.</li>
+<li><strong>Watch I/O.</strong> Writing a large data file every 50
+iterations can cost more than the solve. Save less often, write to
+scratch, and use the <code>.h5</code> format.</li>
+<li><strong>Partitioning.</strong> Fluent partitions the mesh
+automatically when it reads the case in parallel; the default
+(METIS-based) is usually good. Check the partition report in the log if
+one process seems to lag.</li>
+</ul>
+<h2 id="when-you-really-need-the-gui-on-the-cluster">When you really
+need the GUI on the cluster</h2>
+<p>Batch mode should be your default, but sometimes you need to see the
+case: a mesh too large to open on your workstation, or a setup step that
+is painful in the TUI. There are three common routes, from best to worst
+experience:</p>
+<ol type="1">
+<li><p><strong>A remote desktop on a visualisation node.</strong> Many
+clusters offer a web portal (such as Open OnDemand) or a VNC service
+that gives you a full Linux desktop on a node with a GPU. Fluent opens
+there just as it does on a workstation. Ask your admin whether this
+exists before trying anything else.</p></li>
+<li><p><strong>An interactive job with X11 forwarding.</strong> Request
+compute resources interactively, then start Fluent with graphics:</p>
+<div class="sourceCode" id="cb15"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">ssh</span> <span class="at">-X</span> user@cluster</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="ex">salloc</span> <span class="at">--nodes</span><span class="op">=</span>1 <span class="at">--ntasks</span><span class="op">=</span>16 <span class="at">--time</span><span class="op">=</span>02:00:00 <span class="at">--x11</span>   <span class="co"># SLURM</span></span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="co"># or: qsub -I -X -l select=1:ncpus=16 -l walltime=02:00:00   (PBS)</span></span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a><span class="ex">fluent</span> 3ddp <span class="at">-t16</span></span></code></pre></div>
+<p>X11 sends every frame over the network, so it is workable on campus
+and painful from home. Use it for setup, not for watching a
+solve.</p></li>
+<li><p><strong>The Fluent Launcher’s scheduler option.</strong> Recent
+releases can submit a parallel session to SLURM or PBS directly from the
+launcher. Availability depends on how Fluent was installed on your
+cluster, so check with your admin.</p></li>
+</ol>
+<p>Whatever route you use, interactive sessions consume your allocation
+while you think, so close them when you are done.</p>
+<h2 id="post-processing-without-a-screen">Post-processing without a
+screen</h2>
+<p>The cheapest post-processing happens during the solve. Anything you
+can define on the workstation before submitting will be written by the
+batch run with no extra effort.</p>
+<ul>
+<li><p><strong>Report definitions and report files.</strong> Set up the
+monitors you care about (outlet temperature, wall heat flux, pressure
+drop, mass imbalance) and tick “write to file”. Fluent appends a line
+per iteration or time step to a <code>.out</code> text file, which you
+can plot in Python or MATLAB while the job is still running.</p></li>
+<li><p><strong>Automatic exports.</strong> For transient runs,
+Calculation Activities can export solution data every N time steps for
+later post-processing in CFD-Post, ParaView or EnSight.</p></li>
+<li><p><strong>Images in batch.</strong> Fluent can save contour and
+vector plots from a journal. The pattern is to set the picture format,
+display a graphics object you defined in the GUI and save it:</p>
+<div class="sourceCode" id="cb16"><pre
+class="sourceCode scheme"><code class="sourceCode scheme"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>/display/set/picture/driver png</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>/display/objects/display contour-temperature</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>/display/save-picture results/temperature.png</span></code></pre></div>
+<p>In pure <code>-g</code> mode there is no graphics window, so some
+releases need Fluent started with a graphics driver option (often
+<code>-gu -driver null</code>) for image saving to work. Test this on a
+tiny case first.</p></li>
+<li><p><strong>Scripting with Python.</strong> Ansys also provides
+PyFluent, a Python interface that can launch Fluent, change settings and
+extract results. If you already live in Python, it is worth a look for
+sweeps and automated post-processing.</p></li>
+</ul>
+<p>For anything exploratory (streamlines, iso-surfaces, picking the
+right view), copy the final case and data back with <code>rsync</code>
+and open them on your workstation or a remote desktop. Batch is for the
+repeatable parts.</p>
+<h2 id="when-things-go-wrong">When things go wrong</h2>
+<p>Most failed Fluent jobs fall into a handful of patterns. Check the
+scheduler’s <code>.out</code>/<code>.err</code> files and the Fluent
+log, then match the symptom:</p>
+<figure>
+<img src="images/fig10-troubleshooting-tree.png" alt="Where did my job go wrong?" loading="lazy">
+<figcaption>
+Figure 10. A quick decision tree for failed jobs. The table below adds
+the details.
+</figcaption>
+</figure>
+<div class="table-wrap"><table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Licence checkout failed at start-up</td>
+<td>Compute nodes cannot reach the licence server, or all HPC licences
+are in use</td>
+<td>Set the licence variable in the job script; ask your admin to
+confirm the server is reachable from compute nodes</td>
+</tr>
+<tr class="even">
+<td>Job sits at “starting processes”, then times out</td>
+<td>Passwordless ssh between nodes not set up, or wrong MPI for the
+interconnect</td>
+<td>Set up ssh keys inside the cluster; try the other bundled MPI; ask
+for the site’s recommended flags</td>
+</tr>
+<tr class="odd">
+<td>Error about opening a display</td>
+<td>Graphics requested in batch mode</td>
+<td>Make sure <code>-g</code> is on the command line and the journal has
+no GUI-only commands</td>
+</tr>
+<tr class="even">
+<td>Run stops at a question</td>
+<td>A command asked for confirmation</td>
+<td>Add the answer on the next journal line; add
+<code>/file/confirm-overwrite? no</code></td>
+</tr>
+<tr class="odd">
+<td>Killed at the wall-time limit with nothing saved</td>
+<td>No autosave, or the final write never happened</td>
+<td>Autosave every few hundred iterations; size the iteration count to
+fit the wall time</td>
+</tr>
+<tr class="even">
+<td>Disk quota exceeded</td>
+<td>Autosave writing too many large files</td>
+<td>Save less often and cap the number kept with the auto-save options;
+work in scratch</td>
+</tr>
+<tr class="odd">
+<td>Runs on fewer cores than requested</td>
+<td><code>-t</code> hard-coded and out of sync with the request</td>
+<td>Take <code>-t</code> from <code>$SLURM_NTASKS</code> or the
+host-file line count</td>
+</tr>
+<tr class="even">
+<td>Diverges on the cluster but not locally</td>
+<td>Usually physics or initialisation, not the cluster</td>
+<td>Reproduce on a small core count; check that the same version and
+precision are used</td>
+</tr>
+</tbody>
+</table></div>
+<!--table:table-troubleshooting.png-->
+<p><strong>Habits that prevent most of this:</strong></p>
+<ul>
+<li><strong>Plan for the wall time.</strong> Size the iteration count so
+the job finishes and writes its results inside the limit, with margin.
+For long transient runs, chain jobs that each restart from the last data
+file.</li>
+<li><strong>Use Fluent’s checkpoint files.</strong> A running Fluent
+session periodically looks for files named <code>check-fluent</code>
+(save now and continue) and <code>exit-fluent</code> (save and stop). By
+default it looks in <code>/tmp</code> on the node running the host
+process; check your release’s documentation for how to point it at your
+working directory.</li>
+<li><strong>Keep a log of every run.</strong> Job ID, core count, mesh,
+settings changed, outcome. Three months later, at thesis-writing time,
+you will be grateful.</li>
+<li><strong>Post-process locally or interactively.</strong> Copy final
+results back with <code>rsync</code>, or open them in an interactive
+session. Batch runs are for solving.</li>
+</ul>
+<h2 id="tricks-that-save-hours">Tricks that save hours</h2>
+<p>None of these are required, but together they turn the cluster from a
+chore into a routine.</p>
+<h3 id="connect-with-one-word">Connect with one word</h3>
+<p>An SSH config file on your own computer (<code>~/.ssh/config</code>,
+which on Windows is <code>C:\Users\you\.ssh\config</code>) gives the
+cluster a short name. VS Code, <code>rsync</code> and <code>scp</code>
+all read it too.</p>
+<pre><code>Host hpc
+    HostName cluster.institute.ac.in
+    User your_username
+    IdentityFile ~/.ssh/id_ed25519
+    ServerAliveInterval 60
+    # ProxyJump user@gateway.institute.ac.in   # only if your site needs a jump host</code></pre>
+<p>Now <code>ssh hpc</code> logs you in, and
+<code>rsync -avP case/ hpc:/scratch/user/case/</code> just works.
+<code>ServerAliveInterval</code> stops idle sessions from dropping.</p>
+<h3 id="stop-typing-your-password">Stop typing your password</h3>
+<p>Create a key pair once and copy the public half to the cluster:</p>
+<div class="sourceCode" id="cb18"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="fu">ssh-keygen</span> <span class="at">-t</span> ed25519          <span class="co"># accept the defaults; set a passphrase</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="ex">ssh-copy-id</span> hpc                <span class="co"># macOS / Linux</span></span></code></pre></div>
+<p>On Windows, paste the contents of <code>id_ed25519.pub</code> into
+<code>~/.ssh/authorized_keys</code> on the cluster instead. Some sites
+require two-factor login regardless; follow their rules.</p>
+<h3 id="shortcuts-on-the-cluster">Shortcuts on the cluster</h3>
+<p>Add these to <code>~/.bashrc</code> on the cluster, then run
+<code>source ~/.bashrc</code>:</p>
+<div class="sourceCode" id="cb19"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="bu">alias</span> sq=<span class="st">&#39;squeue -u $USER&#39;</span></span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="bu">alias</span> sqw=<span class="st">&#39;watch -n 60 squeue -u $USER&#39;</span></span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a><span class="bu">alias</span> scr=<span class="st">&#39;cd /scratch/$USER&#39;</span></span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="bu">alias</span> lastlog=<span class="st">&#39;ls -t fluent_*.log | head -1 | xargs tail -n 30&#39;</span></span></code></pre></div>
+<h3 id="survive-dropped-connections">Survive dropped connections</h3>
+<p>Run long interactive work inside <code>tmux</code>. If Wi-Fi drops,
+log back in and reattach with everything as you left it:</p>
+<div class="sourceCode" id="cb20"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="ex">tmux</span> new <span class="at">-s</span> fluent      <span class="co"># start a named session</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Ctrl+B then D          detach and leave it running</span></span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="ex">tmux</span> attach <span class="at">-t</span> fluent   <span class="co"># come back later</span></span></code></pre></div>
+<h3 id="let-the-cluster-tell-you">Let the cluster tell you</h3>
+<p>Ask the scheduler to email you instead of checking all evening:</p>
+<div class="sourceCode" id="cb21"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --mail-type=</span><span class="re">END</span><span class="co">,FAIL</span></span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a><span class="co">#SBATCH --mail-user=you@institute.ac.in</span></span></code></pre></div>
+<p>PBS uses <code>#PBS -m ae</code> and
+<code>#PBS -M you@institute.ac.in</code>.</p>
+<h3 id="check-before-you-wait">Check before you wait</h3>
+<ul>
+<li><code>sbatch --test-only job.sh</code> reports when SLURM expects
+the job to start, without submitting it.</li>
+<li><code>sinfo</code> shows which partitions have idle nodes right
+now.</li>
+<li>After a job,
+<code>sacct -j &lt;id&gt; --format=JobID,Elapsed,MaxRSS,State</code>
+shows run time, memory and how it ended. Many sites also provide
+<code>seff &lt;id&gt;</code>, a one-screen efficiency summary.</li>
+</ul>
+<h3 id="keep-your-quota-healthy">Keep your quota healthy</h3>
+<ul>
+<li><code>du -sh * | sort -h</code> lists folders by size, largest last.
+Autosave folders are usually the culprit.</li>
+<li>Your quota command depends on the file system: <code>quota -s</code>
+on many systems, <code>lfs quota -u $USER /scratch</code> on Lustre.
+Your cluster guide names the right one.</li>
+<li>Scratch is often <strong>purged</strong> after a set number of days
+without access. Copy final results somewhere permanent as soon as a run
+ends.</li>
+</ul>
+<h3 id="fix-the-windows-line-ending-trap">Fix the Windows line-ending
+trap</h3>
+<p>Scripts saved on Windows end each line with CRLF, and bash then
+reports baffling errors such as <code>$'\r': command not found</code>.
+Convert once on the cluster with <code>dos2unix job.sh run.jou</code>,
+or set your editor to save with LF line endings (in VS Code, click
+“CRLF” in the status bar and choose “LF”).</p>
+<h3 id="small-habits">Small habits</h3>
+<ul>
+<li>Use <code>rsync --dry-run</code> before any transfer that could
+overwrite results.</li>
+<li>Press Ctrl+R in the terminal to search your command history instead
+of retyping long commands.</li>
+<li>Keep your journals and job scripts in a Git repository. Then you
+know exactly which settings produced which result, which matters most at
+thesis-writing time.</li>
+</ul>
+<h2 id="wrapping-up">Wrapping up</h2>
+<p>Running Fluent on a cluster comes down to one idea: write down in
+advance everything you would have clicked. The journal says what Fluent
+should do, the job script says where and with how many cores, and the
+scaling test says how many cores are worth asking for. Once those three
+files exist, a new case is mostly a matter of copying them and changing
+a few names.</p>
+<p>Pre-submission checklist:</p>
+<ul class="task-list">
+<li><label><input type="checkbox" />Case runs a few iterations on the
+workstation and is saved as <code>.cas.h5</code></label></li>
+<li><label><input type="checkbox" />Case, journal and job script are in
+a scratch directory on the cluster</label></li>
+<li><label><input type="checkbox" />Output folders exist
+(<code>autosave</code>, <code>results</code>)</label></li>
+<li><label><input type="checkbox" />Journal reads the case, sets
+autosave, solves, writes results and exits</label></li>
+<li><label><input type="checkbox" />Every question in the journal has
+its answer on the next line</label></li>
+<li><label><input type="checkbox" />Job script loads the right Fluent
+module and licence settings</label></li>
+<li><label><input type="checkbox" /><code>-t</code> comes from the
+scheduler, not a hard-coded number</label></li>
+<li><label><input type="checkbox" />Iteration count fits inside the wall
+time, with margin</label></li>
+<li><label><input type="checkbox" />Smoke test passed on a short
+run</label></li>
+<li><label><input type="checkbox" />Core count chosen from cells per
+core or a scaling test</label></li>
+</ul>
+<p><em>If this saved you a week of trial and error, share it with the
+next person in your lab who says “just run it on the cluster.”</em></p>
+<h2 id="glossary">Glossary</h2>
+<div class="table-wrap"><table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Core</td>
+<td>One processing unit; Fluent usually runs one solver process per
+core.</td>
+</tr>
+<tr class="even">
+<td>Node</td>
+<td>One physical machine in the cluster, typically with dozens of
+cores.</td>
+</tr>
+<tr class="odd">
+<td>Login node</td>
+<td>The shared machine you <code>ssh</code> into to edit and submit;
+never for solving.</td>
+</tr>
+<tr class="even">
+<td>Compute node</td>
+<td>A machine the scheduler assigns to your job, where Fluent runs.</td>
+</tr>
+<tr class="odd">
+<td>Scheduler</td>
+<td>Software (SLURM, PBS) that queues jobs and allocates nodes.</td>
+</tr>
+<tr class="even">
+<td>Partition / queue</td>
+<td>A named group of nodes with its own limits, such as wall time.</td>
+</tr>
+<tr class="odd">
+<td>Wall time</td>
+<td>Real elapsed time a job may run before the scheduler stops it.</td>
+</tr>
+<tr class="even">
+<td>MPI</td>
+<td>Message Passing Interface, the library Fluent processes use to
+exchange data.</td>
+</tr>
+<tr class="odd">
+<td>Interconnect</td>
+<td>The network linking nodes; InfiniBand is fast, Ethernet much
+slower.</td>
+</tr>
+<tr class="even">
+<td>Host file</td>
+<td>A list of node names telling Fluent where to start its
+processes.</td>
+</tr>
+<tr class="odd">
+<td>Partition (mesh)</td>
+<td>The piece of the mesh owned by one Fluent process.</td>
+</tr>
+<tr class="even">
+<td>Journal file</td>
+<td>A text file of Fluent TUI commands run in sequence.</td>
+</tr>
+<tr class="odd">
+<td>TUI</td>
+<td>Fluent’s Text User Interface, the command equivalent of the
+GUI.</td>
+</tr>
+<tr class="even">
+<td>Scratch</td>
+<td>Fast, large, usually unbacked-up storage meant for running
+jobs.</td>
+</tr>
+<tr class="odd">
+<td>Speed-up / efficiency</td>
+<td>How much faster a run gets with more cores, and how well each added
+core is used.</td>
+</tr>
+</tbody>
+</table></div>
+<!--table:table-glossary.png-->
+<h2 id="further-reading">Further reading</h2>
+<ul>
+<li><strong>Ansys Fluent User’s Guide and Text Command List</strong> —
+in the Ansys Help portal (login required). The chapters on parallel
+processing, batch execution and the TUI are the authoritative reference
+for your release.</li>
+<li><a href="https://slurm.schedmd.com/sbatch.html">Slurm sbatch
+manual</a> — every <code>#SBATCH</code> option, including arrays and
+dependencies.</li>
+<li><a
+href="https://docs.hpc.shef.ac.uk/en/latest/hpc/scheduler/advanced/advanced_job_submission_and_control.html">Advanced
+Slurm job submission (University of Sheffield)</a> — a clear worked
+guide to job arrays and dependency chains.</li>
+<li><a href="https://github.com/ansys/pyfluent">PyFluent on GitHub</a> —
+the Python interface to Fluent; current releases support Fluent 2024 R2
+and later.</li>
+<li><a href="https://github.com/OSC/ondemand">Open OnDemand</a> — the
+open-source web portal many HPC centres use for remote desktops and GUI
+applications.</li>
+<li>Your own cluster’s user guide — queue names, limits, module names
+and recommended MPI settings always live there.</li>
+</ul>
+    <footer class="post-footer">
+      <p>Written by Jack. Found a mistake or have a better trick? Open an issue on this site’s GitHub repository.</p>
+    </footer>
+  </article>
+</div>
+<script>
+// copy buttons on code blocks
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.className = 'copy'; b.type = 'button'; b.textContent = 'Copy';
+  b.addEventListener('click', function () {
+    var code = pre.querySelector('code') || pre;
+    navigator.clipboard.writeText(code.innerText).then(function () {
+      b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

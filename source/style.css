@@ -1,0 +1,105 @@
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d8dee4;
+  --soft: #f6f8fa; --accent: #2f6fdf; --accent-soft: #e9f0fd;
+  --serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0f1216; --fg: #e6e8eb; --muted: #9aa4af; --line: #2a3038;
+          --soft: #161b22; --accent: #6ea0ff; --accent-soft: #15233d; }
+  .post figure img { background: #fff; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--serif);
+       font-size: 20px; line-height: 1.65; }
+a { color: var(--accent); text-underline-offset: 2px; }
+
+.site-header { display: flex; justify-content: space-between; align-items: center;
+  max-width: 1180px; margin: 0 auto; padding: 18px 24px; font-family: var(--sans); font-size: 15px;
+  border-bottom: 1px solid var(--line); }
+.site-name { font-weight: 700; color: var(--fg); text-decoration: none; font-size: 17px; }
+.site-header nav a { color: var(--muted); text-decoration: none; }
+
+/* layout: article column + sticky table of contents on wide screens */
+.post-layout { max-width: 1180px; margin: 0 auto; padding: 0 24px;
+  display: grid; grid-template-columns: minmax(0, 1fr); }
+.toc { display: none; }
+@media (min-width: 1100px) {
+  .post-layout { grid-template-columns: 240px minmax(0, 720px); gap: 64px; }
+  .toc { display: block; position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 48px);
+         overflow-y: auto; padding-top: 56px; font-family: var(--sans); font-size: 13.5px; line-height: 1.45; }
+  .toc ul { list-style: none; margin: 0; padding: 0; }
+  .toc li { margin: 0 0 9px; }
+  .toc a { color: var(--muted); text-decoration: none; }
+  .toc a:hover { color: var(--accent); }
+  .toc-title { font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 12px;
+               color: var(--muted); margin: 0 0 12px; }
+}
+.post { max-width: 720px; width: 100%; margin: 0 auto; padding: 40px 0 80px; }
+.post-header h1 { font-family: var(--sans); font-size: 44px; line-height: 1.12; letter-spacing: -0.02em; margin: 0 0 14px; }
+.subtitle { font-size: 22px; color: var(--muted); margin: 0 0 18px; line-height: 1.45; }
+.meta { font-family: var(--sans); font-size: 14px; color: var(--muted); margin: 0 0 36px;
+        padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+
+.post h2 { font-family: var(--sans); font-size: 29px; line-height: 1.25; letter-spacing: -0.01em; margin: 56px 0 12px; }
+.post h3 { font-family: var(--sans); font-size: 21px; margin: 36px 0 8px; }
+.post p, .post li { margin: 0 0 18px; }
+.post ul, .post ol { padding-left: 1.3em; }
+.post li { margin-bottom: 8px; }
+.post li > p { margin-bottom: 8px; }
+.post strong { font-weight: 700; }
+
+.post figure { margin: 32px -24px; }
+.post figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
+.post figcaption { font-family: var(--sans); font-size: 14px; color: var(--muted); text-align: center; margin-top: 10px; padding: 0 24px; }
+@media (min-width: 820px) { .post figure { margin: 36px -60px; } }
+
+code { font-family: var(--mono); font-size: 0.82em; background: var(--soft); border: 1px solid var(--line);
+       border-radius: 5px; padding: 0.1em 0.35em; }
+pre { position: relative; font-family: var(--mono); font-size: 14.5px; line-height: 1.55; background: var(--soft);
+      border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; margin: 0 0 22px; }
+pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+div.sourceCode { margin: 0 0 22px; background: none; }
+div.sourceCode pre { margin: 0; }
+pre button.copy { position: absolute; top: 8px; right: 8px; font-family: var(--sans); font-size: 12px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 6px; padding: 3px 8px;
+  cursor: pointer; opacity: 0; transition: opacity .15s; }
+pre:hover button.copy, pre button.copy:focus { opacity: 1; }
+@media (hover: none) { pre button.copy { opacity: 1; } }
+
+.table-wrap { overflow-x: auto; margin: 8px 0 28px; }
+table { border-collapse: collapse; width: 100%; font-family: var(--sans); font-size: 15px; line-height: 1.45; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+th { background: var(--soft); font-weight: 700; border-bottom: 2px solid var(--line); }
+td code { font-size: 0.85em; white-space: nowrap; }
+
+.math.display { display: block; overflow-x: auto; margin: 4px 0 18px; text-align: center; }
+ul.task-list, .post ul:has(input[type=checkbox]) { list-style: none; padding-left: 0.2em; }
+input[type=checkbox] { margin-right: 10px; transform: scale(1.15); }
+
+.post-footer { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line);
+               font-family: var(--sans); font-size: 14px; color: var(--muted); }
+
+/* home page */
+.home { max-width: 760px; margin: 0 auto; padding: 56px 24px 80px; font-family: var(--sans); }
+.home h1 { font-size: 40px; letter-spacing: -0.02em; margin: 0 0 8px; }
+.home .tagline { color: var(--muted); font-size: 18px; margin: 0 0 40px; }
+.card { display: block; text-decoration: none; color: inherit; border: 1px solid var(--line); border-radius: 14px;
+        overflow: hidden; margin-bottom: 28px; transition: border-color .15s, transform .15s; }
+.card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.card img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--line); background: #fff; }
+.card-body { padding: 20px 24px 22px; }
+.card h2 { font-size: 24px; margin: 0 0 8px; line-height: 1.25; }
+.card p { margin: 0 0 10px; color: var(--muted); font-size: 16px; line-height: 1.5; }
+.card .meta-line { font-size: 13px; color: var(--muted); margin: 0; }
+
+@media (max-width: 600px) {
+  body { font-size: 18px; }
+  .post-header h1 { font-size: 34px; }
+  .subtitle { font-size: 19px; }
+  .post h2 { font-size: 25px; }
+  .post figure { margin: 28px 0; }
+  .post figcaption { padding: 0; }
+}

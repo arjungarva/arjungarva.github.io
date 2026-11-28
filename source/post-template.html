@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title$ · $site-name$</title>
+<meta name="description" content="$subtitle$">
+<meta name="author" content="$author$">
+$if(noindex)$<meta name="robots" content="noindex">
+$endif$<link rel="canonical" href="$site-url$/posts/$slug$/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="$title$">
+<meta property="og:description" content="$subtitle$">
+<meta property="og:url" content="$site-url$/posts/$slug$/">
+<meta property="og:image" content="$site-url$/posts/$slug$/images/fig01-workflow.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232f6fdf'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'>CF</text></svg>">
+<link rel="stylesheet" href="../../assets/style.css">
+<style>
+$highlighting-css$
+</style>
+$if(math)$$math$$endif$
+</head>
+<body>
+<header class="site-header">
+  <a class="site-name" href="../../">$site-name$</a>
+  <nav><a href="../../">All posts</a></nav>
+</header>
+<div class="post-layout">
+$if(table-of-contents)$
+  <aside class="toc" aria-label="Contents">
+    <p class="toc-title">On this page</p>
+    $table-of-contents$
+  </aside>
+$else$
+  <div></div>
+$endif$
+  <article class="post">
+    <header class="post-header">
+      <h1>$title$</h1>
+      <p class="subtitle">$subtitle$</p>
+      <p class="meta">$author$ · $date$ · $reading-time$ min read</p>
+    </header>
+$body$
+    <footer class="post-footer">
+      <p>Written by $author$. Found a mistake or have a better trick? Open an issue on this site’s GitHub repository.</p>
+    </footer>
+  </article>
+</div>
+<script>
+// copy buttons on code blocks
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.className = 'copy'; b.type = 'button'; b.textContent = 'Copy';
+  b.addEventListener('click', function () {
+    var code = pre.querySelector('code') || pre;
+    navigator.clipboard.writeText(code.innerText).then(function () {
+      b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>
